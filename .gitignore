@@ -1,0 +1,19 @@
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Build & Dependencies
+bin/
+dist/
+node_modules/
+coverage.out
