@@ -43,6 +43,10 @@ func main() {
 	assessmentSvc := service.NewAssessmentService(assessmentRepo, secLogger)
 	handler.NewAssessmentHandler(assessmentSvc).Register(mux)
 
+	lifecycleRepo := repository.NewComponentLifecycleRepository(db)
+	lifecycleSvc := service.NewComponentLifecycleService(lifecycleRepo)
+	handler.NewLifecycleHandler(lifecycleSvc).Register(mux)
+
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           handler.CORS(cfg.AllowedOrigins)(mux),
