@@ -3,11 +3,15 @@ package main
 import (
 	"database/sql"
 	"log"
+	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/RootKanya/myif-capstone-5a-be/internal/config"
 	"github.com/RootKanya/myif-capstone-5a-be/internal/handler"
+	"github.com/RootKanya/myif-capstone-5a-be/internal/repository"
+	"github.com/RootKanya/myif-capstone-5a-be/internal/service"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -19,8 +23,20 @@ func main() {
 	}
 	defer db.Close()
 
+	secLogger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		Level: slog.LevelInfo,
+	}))
+
 	mux := http.NewServeMux()
 	(&handler.HealthHandler{DB: db}).Register(mux)
+
+	componentRepo := repository.NewPostgresComponentRepository(db)
+	rubricSvc := service.NewRubricService(componentRepo)
+	handler.NewComponentHandler(rubricSvc).Register(mux)
+
+	recapRepo := repository.NewRecapRepository(db)
+	recapSvc := service.NewRecapService(recapRepo, secLogger)
+	handler.NewRecapHandler(recapSvc).Register(mux)
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
