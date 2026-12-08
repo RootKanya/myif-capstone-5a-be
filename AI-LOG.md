@@ -28,3 +28,15 @@
 - **Konteks & Tujuan:** Mengimplementasikan `POST /api/v1/assessments/{id}/submit` dengan transaksi atomik `BEGIN ... SELECT ... FOR UPDATE ... COMMIT`, penguncian rubrik saat pengiriman pertama, kalkulasi nilai pecahan eksak `math/big.Rat` (half-up 2 desimal, AC-3), dan deteksi `perlu_kalibrasi` ketika selisih `max(skor) - min(skor) > 20` pada kriteria mana pun (AC-4).
 - **Peran AI:** Membantu menyusun mesin agregasi eksak berbasis `*big.Rat` (`grading_calculator.go`), kueri penguncian baris `FOR UPDATE OF ast, cr` untuk mencegah race condition antara `/submit` dan `/finalize`, serta unit test boundary selisih `20` vs `21`.
 - **Verifikasi Manusia:** Seluruh unit test pada `internal/service` dan `internal/handler` lulus (`go test -v ./...`).
+
+## Issue #4 — [M5-01] Create Versioned Rubric & Criteria with Total Weight = 100 Validation (POST /api/v1/rubrics)
+
+- **Tanggal:** 2026-12-08
+- **Anggota:** Jovan Oberto Mishael Sinaga (5053241031 — Backend 3)
+- **Alat AI:** Gemini
+- **Tujuan Penggunaan:**
+  1. Menyusun model domain (`Rubric`, `RubricCriterion`), transaksi penyimpanan rubrik & kriteria pada `internal/repository/rubric_repository.go`, serta logika penguncian versi rubrik (`is_locked = true`) saat penilaian dikirim.
+  2. Mengimplementasikan endpoint `POST /api/v1/rubrics` beserta kasus uji otomatis *table-driven* untuk validasi total bobot tepat 100 (`422 VALIDASI_GAGAL` pada bobot 99/101, AC-1), pengecekan duplikat `(kode, versi)` (`409 KODE_RUBRIK_DUPLIKAT`), penguncian `is_locked`, dan RBAC peran `koordinator`, serta menyelaraskan pemanggilan `NewRubricService` di `cmd/server/main.go` dan `internal/security/rbac_matrix_test.go`.
+- **Verifikasi Mandiri:**
+  - Memastikan kolom tabel `rubrics` dan `rubric_criteria` konsisten dengan DDL Bab E2 dan `openapi.yaml`.
+  - Menjalankan `go test -v ./...` dan memastikan seluruh suite tes lintas package lulus (`PASS`).

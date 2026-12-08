@@ -31,8 +31,10 @@ func main() {
 	(&handler.HealthHandler{DB: db}).Register(mux)
 	(&handler.DocsHandler{}).Register(mux)
 
+	rubricRepo := repository.NewPostgresRubricRepository(db)
 	componentRepo := repository.NewPostgresComponentRepository(db)
-	rubricSvc := service.NewRubricService(componentRepo)
+	rubricSvc := service.NewRubricService(rubricRepo, componentRepo)
+	handler.NewRubricHandler(rubricSvc).Register(mux)
 	handler.NewComponentHandler(rubricSvc).Register(mux)
 
 	recapRepo := repository.NewRecapRepository(db)

@@ -156,7 +156,7 @@ func buildTestMux(logBuf *bytes.Buffer) *http.ServeMux {
 	logger := slog.New(slog.NewJSONHandler(logBuf, nil))
 	mux := http.NewServeMux()
 
-	handler.NewComponentHandler(service.NewRubricService(&matrixComponentStore{})).Register(mux)
+	handler.NewComponentHandler(service.NewRubricService(nil, &matrixComponentStore{})).Register(mux)
 	handler.NewAssessmentHandler(service.NewAssessmentService(&matrixAssessmentStore{
 		assessmentState: "draf",
 		componentState:  "berjalan",
