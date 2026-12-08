@@ -24,3 +24,7 @@
 - **Verifikasi Mandiri:**
   - Memeriksa struktur DTO respons mahasiswa agar tidak memuat kolom `penilai_id` atau identitas dosen/mitra sesuai AC-6 dan AC-7.
   - Menjalankan `go test -v ./...` untuk memverifikasi akurasi pembulatan eksak, header *UTF-8 BOM* CSV, dan seluruh skenario penolakan akses RBAC.
+### Issue #8 — `[M5-04-B / M5-05 / M5-06]` Atomic Score Submission, `big.Rat` Exact Math & Calibration Detection
+- **Konteks & Tujuan:** Mengimplementasikan `POST /api/v1/assessments/{id}/submit` dengan transaksi atomik `BEGIN ... SELECT ... FOR UPDATE ... COMMIT`, penguncian rubrik saat pengiriman pertama, kalkulasi nilai pecahan eksak `math/big.Rat` (half-up 2 desimal, AC-3), dan deteksi `perlu_kalibrasi` ketika selisih `max(skor) - min(skor) > 20` pada kriteria mana pun (AC-4).
+- **Peran AI:** Membantu menyusun mesin agregasi eksak berbasis `*big.Rat` (`grading_calculator.go`), kueri penguncian baris `FOR UPDATE OF ast, cr` untuk mencegah race condition antara `/submit` dan `/finalize`, serta unit test boundary selisih `20` vs `21`.
+- **Verifikasi Manusia:** Seluruh unit test pada `internal/service` dan `internal/handler` lulus (`go test -v ./...`).

@@ -96,3 +96,6 @@ func TestGetGroupAssessments_AntiAnchoring(t *testing.T) {
 		t.Fatalf("expected 404 for unassigned assessor, got: %v", errUnassigned)
 	}
 }
+func (f *fakeAssessmentStore) BeginSubmitTx(_ context.Context) (repository.SubmitTx, error) {
+	return nil, nil
+}
