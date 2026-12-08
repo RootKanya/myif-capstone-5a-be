@@ -1,0 +1,26 @@
+# Log Penggunaan AI — MyIF Capstone Modul 5 (Tim 5-A)
+
+## Issue #5 — [M5-02] Create Assessment Component & Weight Validation (`POST /api/v1/components`)
+
+- **Tanggal:** 2026-12-07
+- **Anggota:** Jovan Oberto Mishael Sinaga (5053241031 — Backend 3)
+- **Alat AI:** Gemini
+- **Tujuan Penggunaan:**
+  1. Menyelaraskan kerangka paket `domain`, `repository`, `service`, dan `handler` agar kompatibel dengan `go.mod` (`go 1.23.0`, `database/sql`) dan pola `Register(mux *http.ServeMux)` pada kerangka server utama.
+  2. Menyusun implementasi endpoint `POST /api/v1/components` serta pengujian otomatis *table-driven* untuk validasi bobot komponen (`422 VALIDASI_GAGAL`), batas akumulasi bobot (`409 BOBOT_KOMPONEN_MELEBIHI_100`), dan kontrol akses peran `koordinator`.
+- **Verifikasi Mandiri:**
+  - Memeriksa kesesuaian nama kolom tabel `components` (`kode`, `nama`, `rubric_id`, `bobot_komponen`) dengan DDL Bab E2 dan spesifikasi `openapi.yaml`.
+  - Menjalankan `go test -v ./...` dan memastikan seluruh skenario unit test maupun HTTP test lulus.
+
+## Issue #11 — [M5-09 / M5-10] Anonymized Student Results & Excel-Compatible CSV Recap Export
+
+- **Tanggal:** 2026-12-08
+- **Anggota:** Berlian Yafi Kania (5053241046 — Backend 2)
+- **Alat AI:** Gemini
+- **Tujuan Penggunaan:**
+  1. Menyusun implementasi `RecapRepository`, `RecapService`, dan `RecapHandler` untuk endpoint `GET /api/v1/groups/{kode_kelompok}/results` dan `GET /api/v1/recap/export` sesuai kontrak error `domain.AppError`.
+  2. Merancang perhitungan agregat berbasis pecahan eksak `math/big.Rat` dengan pembulatan *half-up* 2 desimal di akhir, sanitasi sel CSV terhadap *formula injection*, serta *UTF-8 BOM* agar kompatibel dengan Microsoft Excel.
+  3. Menyusun kasus uji otomatis untuk kontrol akses T2 Keamanan (penolakan seragam `404` anti-enumerasi untuk kelompok lain maupun status belum dirilis, penghapusan identitas penilai pada DTO mahasiswa, dan pencatatan audit log).
+- **Verifikasi Mandiri:**
+  - Memeriksa struktur DTO respons mahasiswa agar tidak memuat kolom `penilai_id` atau identitas dosen/mitra sesuai AC-6 dan AC-7.
+  - Menjalankan `go test -v ./...` untuk memverifikasi akurasi pembulatan eksak, header *UTF-8 BOM* CSV, dan seluruh skenario penolakan akses RBAC.
