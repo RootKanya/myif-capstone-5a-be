@@ -29,6 +29,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	(&handler.HealthHandler{DB: db}).Register(mux)
+	(&handler.DocsHandler{}).Register(mux)
 
 	componentRepo := repository.NewPostgresComponentRepository(db)
 	rubricSvc := service.NewRubricService(componentRepo)
