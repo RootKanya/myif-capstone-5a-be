@@ -1,0 +1,406 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MyIF Capstone Modul 5 API (Tim 5-A)",
+    "version": "1.2.0",
+    "description": "Backend REST API for MyIF Capstone Assessment & Grading (Modul 5) with T2 Security Controls:\n- **RBAC Enforcement:** Role-based access (`koordinator`, `dosen`, `mitra`, `mahasiswa`).\n- **Anti-Enumeration (IDOR Protection):** Cross-group or unauthorized lookups return an identical `404 TIDAK_DITEMUKAN` JSON payload.\n- **Anti-Anchoring:** Peer evaluator scores remain masked (`null`) while the caller's own assessment status is `draf`, unlocking once `dikirim`.\n- **Exact Math & Calibration:** `big.Rat` rational arithmetic with half-up rounding to 2 decimals; flags `perlu_kalibrasi: true` when `max(score) - min(score) > 20` on any criterion.\n- **Component Lifecycle & Audit Trail:** Coordinator controls for `finalize`, `adjust`, `reopen` (logged in `security_audit_logs`), and `release`."
+  },
+  "servers": [
+    {
+      "url": "http://77.216.195.90:8109",
+      "description": "Contabo VPS (Production / Demo)"
+    },
+    {
+      "url": "http://localhost:8109",
+      "description": "Local Docker Compose"
+    }
+  ],
+  "security": [
+    {
+      "BearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Operasional",
+      "description": "Health check & service status"
+    },
+    {
+      "name": "Komponen & Rubrik",
+      "description": "Pengelolaan komponen penilaian & pembobotan (Koordinator)"
+    },
+    {
+      "name": "Penilaian & Anti-Anchoring",
+      "description": "Daftar penilaian kelompok, isolasi skor peer, & submit atomik (Dosen / Mitra)"
+    },
+    {
+      "name": "Lifecycle Hasil Komponen",
+      "description": "Finalisasi, penyesuaian nilai, pembukaan kembali, & rilis nilai (Koordinator)"
+    },
+    {
+      "name": "Hasil Mahasiswa & Rekap",
+      "description": "Hasil anonim mahasiswa & ekspor CSV koordinator"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "AppError": {
+        "type": "object",
+        "required": ["code", "message"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "TIDAK_DITEMUKAN"
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "CreateComponentRequest": {
+        "type": "object",
+        "required": ["kode", "nama", "rubric_id", "bobot_komponen"],
+        "properties": {
+          "kode": { "type": "string", "example": "sidang-akhir" },
+          "nama": { "type": "string", "example": "Sidang Akhir Capstone" },
+          "rubric_id": { "type": "integer", "format": "int64", "example": 1 },
+          "bobot_komponen": { "type": "integer", "minimum": 1, "maximum": 100, "example": 40 }
+        }
+      },
+      "ComponentResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64", "example": 1 },
+          "kode": { "type": "string", "example": "sidang-akhir" },
+          "nama": { "type": "string", "example": "Sidang Akhir Capstone" },
+          "rubric_id": { "type": "integer", "format": "int64", "example": 1 },
+          "bobot_komponen": { "type": "integer", "example": 40 },
+          "status": { "type": "string", "enum": ["berjalan", "final", "dirilis"], "example": "berjalan" }
+        }
+      },
+      "ComponentResult": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64", "example": 10 },
+          "kelompok_mitra_id": { "type": "integer", "format": "int64", "example": 1 },
+          "component_id": { "type": "integer", "format": "int64", "example": 1 },
+          "nilai_gabungan": { "type": ["number", "null"], "example": 85.5 },
+          "nilai_penyesuaian": { "type": ["number", "null"], "example": 88.0 },
+          "alasan_penyesuaian": { "type": ["string", "null"], "example": "Penyesuaian moderasi kalibrasi lintas panel" },
+          "status": { "type": "string", "enum": ["berjalan", "final", "dirilis"], "example": "final" },
+          "perlu_kalibrasi": { "type": "boolean", "example": false }
+        }
+      },
+      "AdjustComponentRequest": {
+        "type": "object",
+        "required": ["nilai_penyesuaian", "alasan_penyesuaian"],
+        "properties": {
+          "nilai_penyesuaian": { "type": "number", "minimum": 0, "maximum": 100, "example": 88.0 },
+          "alasan_penyesuaian": { "type": "string", "example": "Penyesuaian moderasi kalibrasi lintas panel" }
+        }
+      },
+      "ReopenComponentRequest": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": {
+          "reason": { "type": "string", "example": "Dosen penguji 2 perlu merevisi skor rubrik kriteria 3" }
+        }
+      },
+      "GroupAssessmentItem": {
+        "type": "object",
+        "properties": {
+          "assessment_id": { "type": "integer", "format": "int64" },
+          "penilai_id": { "type": "integer", "format": "int64" },
+          "nama_penilai": { "type": "string" },
+          "peran_penilai": { "type": "string", "enum": ["dosen", "mitra"] },
+          "status": { "type": "string", "enum": ["draf", "dikirim"] },
+          "nilai_akhir": {
+            "type": ["string", "null"],
+            "description": "Masked (null) while viewer's own assessment status is draf (T2 Anti-Anchoring)."
+          },
+          "catatan": { "type": ["string", "null"] }
+        }
+      },
+      "SubmitAssessmentResponse": {
+        "type": "object",
+        "properties": {
+          "assessment_id": { "type": "integer", "format": "int64" },
+          "status": { "type": "string", "example": "dikirim" },
+          "submitted_at": { "type": "string", "format": "date-time" },
+          "nilai_gabungan": { "type": "string", "example": "85.50" },
+          "perlu_kalibrasi": { "type": "boolean", "example": false }
+        }
+      },
+      "StudentGroupResultsResponse": {
+        "type": "object",
+        "description": "Strictly anonymized for mahasiswa — omits penilai_id, nama_penilai, and draft/unreleased components.",
+        "properties": {
+          "kode_kelompok": { "type": "string", "example": "KEL-01" },
+          "nama_kelompok": { "type": "string" },
+          "nilai_akhir_total": { "type": "string", "example": "88.50" },
+          "komponen": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kode_komponen": { "type": "string" },
+                "nama_komponen": { "type": "string" },
+                "bobot_komponen": { "type": "integer" },
+                "nilai_komponen": { "type": "string", "example": "88.50" },
+                "catatan_anonim": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/healthz": {
+      "get": {
+        "tags": ["Operasional"],
+        "summary": "Health Check (#13)",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service and PostgreSQL healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "example": "ok" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/components": {
+      "post": {
+        "tags": ["Komponen & Rubrik"],
+        "summary": "Create Assessment Component (#5)",
+        "description": "**RBAC:** `koordinator` only. Validates integer weight `1..100` and cumulative rubric weight `<= 100`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateComponentRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Component created",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ComponentResponse" }
+              }
+            }
+          },
+          "401": { "description": "Unauthenticated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "403": { "description": "Forbidden (non-koordinator)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "409": { "description": "Duplicate code or cumulative weight exceeds 100 (BOBOT_KOMPONEN_MELEBIHI_100)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "422": { "description": "Validation error (decimal weight or missing rubric)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } }
+        }
+      }
+    },
+    "/api/v1/components/{kode}/groups/{kode_kelompok}/assessments": {
+      "get": {
+        "tags": ["Penilaian & Anti-Anchoring"],
+        "summary": "List Group Assessments with T2 Anti-Anchoring (#9)",
+        "description": "**RBAC:** Assigned `dosen` / `mitra`, or `koordinator`. Returns `404 TIDAK_DITEMUKAN` for `mahasiswa` or unassigned assessors (anti-enumeration). Peer scores are hidden until the caller's own assessment status is `dikirim`.",
+        "parameters": [
+          { "name": "kode", "in": "path", "required": true, "schema": { "type": "string" }, "example": "sidang-akhir" },
+          { "name": "kode_kelompok", "in": "path", "required": true, "schema": { "type": "string" }, "example": "KEL-01" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Group assessments list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/GroupAssessmentItem" }
+                }
+              }
+            }
+          },
+          "401": { "description": "Unauthenticated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "404": { "description": "Not found or unauthorized (uniform anti-enumeration)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } }
+        }
+      }
+    },
+    "/api/v1/assessments/{id}/submit": {
+      "post": {
+        "tags": ["Penilaian & Anti-Anchoring"],
+        "summary": "Atomically Submit Assessment & Compute Calibration (#8)",
+        "description": "**RBAC:** Owner `dosen` or `mitra` only. Locks assessment (`FOR UPDATE`), verifies all rubric criteria are scored, transitions `draf -> dikirim`, computes `big.Rat` weighted average, and checks calibration (`max - min > 20`).",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" }, "example": 101 }
+        ],
+        "responses": {
+          "200": {
+            "description": "Assessment submitted and aggregated",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SubmitAssessmentResponse" }
+              }
+            }
+          },
+          "401": { "description": "Unauthenticated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "403": { "description": "Forbidden (not assessment owner or invalid role)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "409": { "description": "Already submitted (SUDAH_DIKIRIM) or component locked", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "422": { "description": "Incomplete criterion scores", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } }
+        }
+      }
+    },
+    "/api/v1/components/{kode}/group-partnerships/{kelompok_mitra_id}/finalize": {
+      "post": {
+        "tags": ["Lifecycle Hasil Komponen"],
+        "summary": "Finalize Component Result (#10)",
+        "description": "**RBAC:** `koordinator` only. Rejects with `409 BELUM_LENGKAP` if fewer than 2 submitted assessments exist or any `draf` assessments remain.",
+        "parameters": [
+          { "name": "kode", "in": "path", "required": true, "schema": { "type": "string" }, "example": "sidang-akhir" },
+          { "name": "kelompok_mitra_id", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" }, "example": 1 }
+        ],
+        "responses": {
+          "200": { "description": "Component result finalized (status: final)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ComponentResult" } } } },
+          "401": { "description": "Unauthenticated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "403": { "description": "Forbidden (non-koordinator)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "404": { "description": "Component or group-partnership not found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "409": { "description": "Incomplete assessments (BELUM_LENGKAP) or invalid state transition", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } }
+        }
+      }
+    },
+    "/api/v1/components/{kode}/group-partnerships/{kelompok_mitra_id}/adjust": {
+      "put": {
+        "tags": ["Lifecycle Hasil Komponen"],
+        "summary": "Adjust Finalized Component Score (#10)",
+        "description": "**RBAC:** `koordinator` only. Sets `nilai_penyesuaian` and `alasan_penyesuaian`. Rejected if status is already `dirilis`.",
+        "parameters": [
+          { "name": "kode", "in": "path", "required": true, "schema": { "type": "string" }, "example": "sidang-akhir" },
+          { "name": "kelompok_mitra_id", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" }, "example": 1 }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AdjustComponentRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Component score adjusted", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ComponentResult" } } } },
+          "401": { "description": "Unauthenticated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "403": { "description": "Forbidden (non-koordinator)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "404": { "description": "Component or group-partnership not found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "409": { "description": "Cannot adjust released or unfinalized result", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "422": { "description": "Invalid score or empty reason", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } }
+        }
+      }
+    },
+    "/api/v1/components/{kode}/group-partnerships/{kelompok_mitra_id}/reopen": {
+      "post": {
+        "tags": ["Lifecycle Hasil Komponen"],
+        "summary": "Reopen Component Result with Audit Log (#10)",
+        "description": "**RBAC:** `koordinator` only. Requires non-empty `reason` and records the action in `security_audit_logs`.",
+        "parameters": [
+          { "name": "kode", "in": "path", "required": true, "schema": { "type": "string" }, "example": "sidang-akhir" },
+          { "name": "kelompok_mitra_id", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" }, "example": 1 }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ReopenComponentRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Component result reopened", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ComponentResult" } } } },
+          "401": { "description": "Unauthenticated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "403": { "description": "Forbidden (non-koordinator)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "404": { "description": "Component or group-partnership not found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "409": { "description": "Invalid state transition", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "422": { "description": "Empty reopen reason", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } }
+        }
+      }
+    },
+    "/api/v1/components/{kode}/group-partnerships/{kelompok_mitra_id}/release": {
+      "post": {
+        "tags": ["Lifecycle Hasil Komponen"],
+        "summary": "Release Finalized Component Result to Students (#10)",
+        "description": "**RBAC:** `koordinator` only. Transitions component result status from `final` to `dirilis`, making it visible on `GET /api/v1/groups/{kode_kelompok}/results`.",
+        "parameters": [
+          { "name": "kode", "in": "path", "required": true, "schema": { "type": "string" }, "example": "sidang-akhir" },
+          { "name": "kelompok_mitra_id", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" }, "example": 1 }
+        ],
+        "responses": {
+          "200": { "description": "Component result released (status: dirilis)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ComponentResult" } } } },
+          "401": { "description": "Unauthenticated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "403": { "description": "Forbidden (non-koordinator)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "404": { "description": "Component or group-partnership not found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "409": { "description": "Result is not in final status", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } }
+        }
+      }
+    },
+    "/api/v1/groups/{kode_kelompok}/results": {
+      "get": {
+        "tags": ["Hasil Mahasiswa & Rekap"],
+        "summary": "Get Anonymized Student Group Results (#11)",
+        "description": "**RBAC:** `mahasiswa` belonging to `{kode_kelompok}` only (and only when component status is `dirilis`). Returns uniform `404 TIDAK_DITEMUKAN` for other groups, unreleased results, or non-student roles.",
+        "parameters": [
+          { "name": "kode_kelompok", "in": "path", "required": true, "schema": { "type": "string" }, "example": "KEL-01" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Anonymized released results",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudentGroupResultsResponse" }
+              }
+            }
+          },
+          "401": { "description": "Unauthenticated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "404": { "description": "Not found, not released, or not a member of group", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } }
+        }
+      }
+    },
+    "/api/v1/recap/export": {
+      "get": {
+        "tags": ["Hasil Mahasiswa & Rekap"],
+        "summary": "Export All Groups Recap CSV (#11)",
+        "description": "**RBAC:** `koordinator` only. Streams UTF-8 BOM CSV (`rekap_nilai_capstone_*.csv`) with formula-injection protection for Excel.",
+        "responses": {
+          "200": {
+            "description": "Excel-compatible UTF-8 BOM CSV file",
+            "content": {
+              "text/csv": {
+                "schema": { "type": "string", "format": "binary" }
+              }
+            }
+          },
+          "401": { "description": "Unauthenticated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } },
+          "403": { "description": "Forbidden (non-koordinator)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AppError" } } } }
+        }
+      }
+    }
+  }
+}
