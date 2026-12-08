@@ -39,7 +39,7 @@ func (s *stubRepo) CreateComponent(_ context.Context, req domain.CreateComponent
 
 func TestHandleCreateComponent_ServeMux(t *testing.T) {
 	repo := &stubRepo{total: 40}
-	svc := service.NewRubricService(repo)
+	svc := service.NewRubricService(nil, repo)
 	h := handler.NewComponentHandler(svc)
 
 	mux := http.NewServeMux()
