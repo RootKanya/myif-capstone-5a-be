@@ -38,6 +38,10 @@ func main() {
 	recapSvc := service.NewRecapService(recapRepo, secLogger)
 	handler.NewRecapHandler(recapSvc).Register(mux)
 
+	assessmentRepo := repository.NewAssessmentRepository(db)
+	assessmentSvc := service.NewAssessmentService(assessmentRepo, secLogger)
+	handler.NewAssessmentHandler(assessmentSvc).Register(mux)
+
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           handler.CORS(cfg.AllowedOrigins)(mux),
