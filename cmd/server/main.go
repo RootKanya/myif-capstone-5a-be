@@ -10,6 +10,7 @@ import (
 
 	"github.com/RootKanya/myif-capstone-5a-be/internal/config"
 	"github.com/RootKanya/myif-capstone-5a-be/internal/handler"
+	"github.com/RootKanya/myif-capstone-5a-be/internal/middleware"
 	"github.com/RootKanya/myif-capstone-5a-be/internal/repository"
 	"github.com/RootKanya/myif-capstone-5a-be/internal/service"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -27,9 +28,20 @@ func main() {
 		Level: slog.LevelInfo,
 	}))
 
+	jwtSecret := middleware.JWTSecret()
 	mux := http.NewServeMux()
 	(&handler.HealthHandler{DB: db}).Register(mux)
 	(&handler.DocsHandler{}).Register(mux)
+
+	handler.NewAuthHandler(db, func(userID int64, role, nama string, exp time.Time) (string, error) {
+		return middleware.SignHS256(middleware.JWTClaims{
+			Sub:  userID,
+			Role: role,
+			Name: nama,
+			Exp:  exp.Unix(),
+			Iat:  time.Now().Unix(),
+		}, jwtSecret)
+	}).Register(mux)
 
 	rubricRepo := repository.NewPostgresRubricRepository(db)
 	componentRepo := repository.NewPostgresComponentRepository(db)
@@ -52,9 +64,14 @@ func main() {
 	catalogRepo := repository.NewCatalogRepository(db)
 	handler.NewCatalogHandler(catalogRepo).Register(mux)
 
+	assignmentRepo := repository.NewAssignmentRepository(db)
+	handler.NewAssignmentHandler(assignmentRepo).Register(mux)
+
+	wrapped := handler.CORS(cfg.AllowedOrigins)(middleware.Authenticate(jwtSecret)(mux))
+
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           handler.CORS(cfg.AllowedOrigins)(mux),
+		Handler:           wrapped,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

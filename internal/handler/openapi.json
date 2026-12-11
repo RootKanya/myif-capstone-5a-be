@@ -603,7 +603,7 @@
           },
           "label_penilai": {
             "type": "string",
-            "example": "user 1"
+            "example": "user_1"
           },
           "status": {
             "type": "string",
@@ -1696,7 +1696,7 @@
           "Penilaian & Anti-Anchoring"
         ],
         "summary": "Assign Assessor to Group x Component (#6)",
-        "description": "**RBAC:** `koordinator` only. Enforces max 4 unique assessors per `(group, component)` (`409 KUOTA_PENILAI_PENUH`) and creates a `draf` assessment (`label_penilai = 'user 1'..'user 4'`).",
+        "description": "**RBAC:** `koordinator` only. Enforces max 4 unique assessors per `(group, component)` (`409 KUOTA_PENILAI_PENUH`) and creates a `draf` assessment (`label_penilai = 'user_1'..'user_4'`).",
         "requestBody": {
           "required": true,
           "content": {
