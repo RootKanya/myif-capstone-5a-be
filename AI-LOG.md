@@ -40,3 +40,16 @@
 - **Verifikasi Mandiri:**
   - Memastikan kolom tabel `rubrics` dan `rubric_criteria` konsisten dengan DDL Bab E2 dan `openapi.yaml`.
   - Menjalankan `go test -v ./...` dan memastikan seluruh suite tes lintas package lulus (`PASS`).
+
+## Issue #6 & #7 — [M5-03] Assign Assessors (Max 4 Quota) & [M5-04-A] Assessor Task List & Draft Scoring
+
+- **Tanggal:** 2026-12-10
+- **Anggota:** Jovan Oberto Mishael Sinaga (5053241031 — Backend 3)
+- **Alat AI:** Gemini
+- **Tujuan Penggunaan:**
+  1. Mengimplementasikan endpoint `POST /api/v1/assignments` (`M5-03`) beserta transaksi atomik pada `internal/repository/assignment_repository.go` untuk menegakkan batas maksimal 4 penilai unik (`409 KUOTA_PENILAI_PENUH`) serta otomatis membuat baris `assessments` (`status = 'draf'`, `label_penilai = 'user 1'..'user 4'`) dan `component_results` (`status = 'berjalan'`).
+  2. Menambahkan endpoint `GET /api/v1/assignments/me` dan `PUT /api/v1/assessments/{id}` (`M5-04-A`) pada `internal/handler/assessment_handler.go`, `internal/service/assessment_service.go`, dan `internal/repository/assessment_repository.go` untuk isolasi daftar tugas milik `claims.UserID`, validasi skor integer `0..100` (`422 VALIDASI_GAGAL` untuk desimal, `-1`, `101` sesuai AC-2), penolakan pengubahan nilai pasca-kirim (`409 SUDAH_DIKIRIM`) maupun pasca-finalisasi (`409 NILAI_TERKUNCI`), serta penolakan anti-enumerasi `404` (T2 Keamanan).
+  3. Menyusun unit test (`internal/service/assignment_service_test.go`) dan HTTP integration test (`internal/handler/assignment_and_draft_test.go`) dengan *fake/stub repository* sesuai kontrak Proposal Tim 5-A dan Modul 5.
+- **Verifikasi Mandiri:**
+  - Memeriksa kesesuaian nama kolom SQL, status HTTP, dan kode galat dengan DDL Bab E2, Matriks RBAC Bab E5, serta Kamus Data Bersama.
+  - Menjalankan `go test -count=1 -v ./...` dan memastikan seluruh skenario uji lintas package lulus (`PASS`).
