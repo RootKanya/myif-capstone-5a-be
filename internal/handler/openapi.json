@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MyIF Capstone Modul 5 API (Tim 5-A)",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "Backend REST API for MyIF Capstone Assessment & Grading (Modul 5) with T2 Security Controls:\n- **RBAC Enforcement:** Role-based access (`koordinator`, `dosen`, `mitra`, `mahasiswa`).\n- **Anti-Enumeration (IDOR Protection):** Cross-group or unauthorized lookups return an identical `404 TIDAK_DITEMUKAN` JSON payload.\n- **Anti-Anchoring:** Peer evaluator scores remain masked (`null`) while the caller's own assessment status is `draf`, unlocking once `dikirim`.\n- **Exact Math & Calibration:** `big.Rat` rational arithmetic with half-up rounding to 2 decimals; flags `perlu_kalibrasi: true` when `max(score) - min(score) > 20` on any criterion.\n- **Component Lifecycle & Audit Trail:** Coordinator controls for `finalize`, `adjust`, `reopen` (logged in `security_audit_logs`), and `release`."
   },
   "servers": [
@@ -24,6 +24,10 @@
     {
       "name": "Operasional",
       "description": "Health check & service status"
+    },
+    {
+      "name": "Autentikasi & Master Data",
+      "description": "Login JWT & daftar master data (Users, Groups, Rubrics, Components)"
     },
     {
       "name": "Komponen & Rubrik",
@@ -364,7 +368,7 @@
           "kode",
           "nama",
           "versi",
-          "kriteria"
+          "criteria"
         ],
         "properties": {
           "kode": {
@@ -380,7 +384,7 @@
             "minimum": 1,
             "example": 1
           },
-          "kriteria": {
+          "criteria": {
             "type": "array",
             "minItems": 1,
             "items": {
@@ -413,11 +417,217 @@
             "type": "boolean",
             "example": false
           },
-          "kriteria": {
+          "criteria": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RubricCriterionInput"
             }
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "koordinator@its.ac.id"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "example": "password123"
+          }
+        }
+      },
+      "UserSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          },
+          "nama": {
+            "type": "string",
+            "example": "Dr. Budi Santoso"
+          },
+          "email": {
+            "type": "string",
+            "example": "budi@its.ac.id"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "koordinator",
+              "dosen",
+              "mitra",
+              "mahasiswa"
+            ],
+            "example": "dosen"
+          }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+          },
+          "expires_in": {
+            "type": "integer",
+            "example": 43200
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
+          }
+        }
+      },
+      "GroupSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          },
+          "kode_kelompok": {
+            "type": "string",
+            "example": "KEL-01"
+          },
+          "nama_kelompok": {
+            "type": "string",
+            "example": "Tim Capstone 5-A"
+          },
+          "mitra_nama": {
+            "type": "string",
+            "example": "PT Mitra Industri"
+          }
+        }
+      },
+      "CreateAssignmentRequest": {
+        "type": "object",
+        "required": [
+          "component_kode",
+          "kode_kelompok",
+          "penilai_id",
+          "peran_penilai"
+        ],
+        "properties": {
+          "component_kode": {
+            "type": "string",
+            "example": "sidang-akhir"
+          },
+          "kode_kelompok": {
+            "type": "string",
+            "example": "KEL-01"
+          },
+          "penilai_id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 12
+          },
+          "peran_penilai": {
+            "type": "string",
+            "enum": [
+              "dosen",
+              "mitra"
+            ],
+            "example": "dosen"
+          }
+        }
+      },
+      "AssignmentItem": {
+        "type": "object",
+        "properties": {
+          "assignment_id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 5
+          },
+          "assessment_id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 101
+          },
+          "component_kode": {
+            "type": "string",
+            "example": "sidang-akhir"
+          },
+          "nama_komponen": {
+            "type": "string",
+            "example": "Sidang Akhir Capstone"
+          },
+          "kode_kelompok": {
+            "type": "string",
+            "example": "KEL-01"
+          },
+          "nama_kelompok": {
+            "type": "string",
+            "example": "Tim Capstone 5-A"
+          },
+          "peran_penilai": {
+            "type": "string",
+            "enum": [
+              "dosen",
+              "mitra"
+            ],
+            "example": "dosen"
+          },
+          "label_penilai": {
+            "type": "string",
+            "example": "user 1"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draf",
+              "dikirim"
+            ],
+            "example": "draf"
+          }
+        }
+      },
+      "CriterionScoreInput": {
+        "type": "object",
+        "required": [
+          "criterion_id",
+          "skor"
+        ],
+        "properties": {
+          "criterion_id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          },
+          "skor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "example": 85
+          }
+        }
+      },
+      "SaveDraftAssessmentRequest": {
+        "type": "object",
+        "required": [
+          "scores"
+        ],
+        "properties": {
+          "scores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CriterionScoreInput"
+            }
+          },
+          "catatan": {
+            "type": "string",
+            "example": "Arsitektur bersih dan pengujian lengkap"
           }
         }
       }
@@ -511,6 +721,38 @@
           },
           "422": {
             "description": "Validation error (decimal weight or missing rubric)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Komponen & Rubrik"
+        ],
+        "summary": "List All Assessment Components",
+        "description": "**RBAC:** Authenticated users (`koordinator`, `dosen`, `mitra`). Returns all configured assessment components and weights.",
+        "responses": {
+          "200": {
+            "description": "List of components",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ComponentResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
             "content": {
               "application/json": {
                 "schema": {
@@ -1181,6 +1423,382 @@
           },
           "422": {
             "description": "Validation error (total criterion weight != 100 or weight <= 0)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Komponen & Rubrik"
+        ],
+        "summary": "List All Rubrics & Criteria",
+        "description": "**RBAC:** Authenticated users (`koordinator`, `dosen`, `mitra`). Returns all rubrics and their weighted criteria.",
+        "responses": {
+          "200": {
+            "description": "List of rubrics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RubricResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "Autentikasi & Master Data"
+        ],
+        "summary": "Login & Obtain HS256 JWT (12h) (#2)",
+        "description": "Public endpoint with login rate-limiter (`429 TOO_MANY_REQUESTS` after repeated failed attempts). Returns 12-hour HS256 Bearer token and user profile.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Login rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "tags": [
+          "Autentikasi & Master Data"
+        ],
+        "summary": "List Users (Filterable by Role)",
+        "description": "**RBAC:** `koordinator` only. Supports optional `?role=dosen|mitra|mahasiswa|koordinator` query filter.",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "koordinator",
+                "dosen",
+                "mitra",
+                "mahasiswa"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of users",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/groups": {
+      "get": {
+        "tags": [
+          "Autentikasi & Master Data"
+        ],
+        "summary": "List Capstone Groups",
+        "description": "**RBAC:** Authenticated users (`koordinator`, `dosen`, `mitra`). Returns registered capstone groups.",
+        "responses": {
+          "200": {
+            "description": "List of capstone groups",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GroupSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assignments": {
+      "post": {
+        "tags": [
+          "Penilaian & Anti-Anchoring"
+        ],
+        "summary": "Assign Assessor to Group x Component (#6)",
+        "description": "**RBAC:** `koordinator` only. Enforces max 4 unique assessors per `(group, component)` (`409 KUOTA_PENILAI_PENUH`) and creates a `draf` assessment (`label_penilai = 'user 1'..'user 4'`).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssignmentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Assessor assigned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-koordinator)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Quota exceeded (KUOTA_PENILAI_PENUH) or duplicate assignment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assignments/me": {
+      "get": {
+        "tags": [
+          "Penilaian & Anti-Anchoring"
+        ],
+        "summary": "List Current Assessor's Tasks (#7)",
+        "description": "**RBAC:** `dosen` or `mitra` only. Returns all assigned `(component, group)` tasks isolated to `claims.UserID`.",
+        "responses": {
+          "200": {
+            "description": "Assigned tasks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AssignmentItem"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-assessor role)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assessments/{id}": {
+      "put": {
+        "tags": [
+          "Penilaian & Anti-Anchoring"
+        ],
+        "summary": "Save Draft Criterion Scores & Notes (#7)",
+        "description": "**RBAC:** Owner `dosen` or `mitra` only (returns `404` for cross-assessor access). Rejects decimal scores, `< 0`, or `> 100` with `422 VALIDASI_GAGAL`, and rejects edits after submit (`409 SUDAH_DIKIRIM`) or lock (`409 NILAI_TERKUNCI`).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 101
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveDraftAssessmentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draft saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupAssessmentItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or cross-assessor IDOR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already submitted (SUDAH_DIKIRIM) or locked (NILAI_TERKUNCI)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Decimal or out-of-range score (VALIDASI_GAGAL)",
             "content": {
               "application/json": {
                 "schema": {
