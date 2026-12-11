@@ -49,6 +49,9 @@ func main() {
 	lifecycleSvc := service.NewComponentLifecycleService(lifecycleRepo)
 	handler.NewLifecycleHandler(lifecycleSvc).Register(mux)
 
+	catalogRepo := repository.NewCatalogRepository(db)
+	handler.NewCatalogHandler(catalogRepo).Register(mux)
+
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           handler.CORS(cfg.AllowedOrigins)(mux),

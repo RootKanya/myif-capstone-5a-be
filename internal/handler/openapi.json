@@ -341,24 +341,23 @@
       "RubricCriterionInput": {
         "type": "object",
         "required": [
-          "kode",
           "nama",
-          "bobot"
+          "bobot_persen"
         ],
         "properties": {
-          "kode": {
-            "type": "string",
-            "example": "K1"
-          },
           "nama": {
             "type": "string",
             "example": "Kualitas Arsitektur & Kode"
           },
-          "bobot": {
+          "bobot_persen": {
             "type": "integer",
             "minimum": 1,
             "maximum": 100,
             "example": 40
+          },
+          "deskripsi_skala": {
+            "type": "string",
+            "example": "0-100 berdasarkan kebersihan arsitektur dan pengujian"
           }
         }
       },
@@ -420,7 +419,7 @@
           "criteria": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/RubricCriterionInput"
+              "$ref": "#/components/schemas/RubricCriterionResponse"
             }
           }
         }
@@ -428,13 +427,12 @@
       "LoginRequest": {
         "type": "object",
         "required": [
-          "email",
+          "identifier",
           "password"
         ],
         "properties": {
-          "email": {
+          "identifier": {
             "type": "string",
-            "format": "email",
             "example": "koordinator@its.ac.id"
           },
           "password": {
@@ -452,12 +450,19 @@
             "format": "int64",
             "example": 1
           },
+          "identifier": {
+            "type": "string",
+            "example": "198501012010121001"
+          },
           "nama": {
             "type": "string",
             "example": "Dr. Budi Santoso"
           },
           "email": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "example": "budi@its.ac.id"
           },
           "role": {
@@ -504,9 +509,26 @@
             "type": "string",
             "example": "Tim Capstone 5-A"
           },
-          "mitra_nama": {
-            "type": "string",
+          "kode_mitra": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "MITRA-01"
+          },
+          "nama_mitra": {
+            "type": [
+              "string",
+              "null"
+            ],
             "example": "PT Mitra Industri"
+          },
+          "judul_proyek": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Sistem Penilaian Capstone"
           }
         }
       },
@@ -630,6 +652,32 @@
             "example": "Arsitektur bersih dan pengujian lengkap"
           }
         }
+      },
+      "RubricCriterionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          },
+          "rubric_id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          },
+          "nama": {
+            "type": "string",
+            "example": "Kualitas Arsitektur & Kode"
+          },
+          "bobot_persen": {
+            "type": "integer",
+            "example": 40
+          },
+          "deskripsi_skala": {
+            "type": "string"
+          }
+        }
       }
     }
   },
@@ -736,7 +784,7 @@
           "Komponen & Rubrik"
         ],
         "summary": "List All Assessment Components",
-        "description": "**RBAC:** Authenticated users (`koordinator`, `dosen`, `mitra`). Returns all configured assessment components and weights.",
+        "description": "**RBAC:** Authenticated `koordinator`, `dosen`, or `mitra`.",
         "responses": {
           "200": {
             "description": "List of components",
@@ -753,6 +801,16 @@
           },
           "401": {
             "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -1438,7 +1496,7 @@
           "Komponen & Rubrik"
         ],
         "summary": "List All Rubrics & Criteria",
-        "description": "**RBAC:** Authenticated users (`koordinator`, `dosen`, `mitra`). Returns all rubrics and their weighted criteria.",
+        "description": "**RBAC:** Authenticated `koordinator`, `dosen`, or `mitra`.",
         "responses": {
           "200": {
             "description": "List of rubrics",
@@ -1462,6 +1520,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
           }
         }
       }
@@ -1472,7 +1540,7 @@
           "Autentikasi & Master Data"
         ],
         "summary": "Login & Obtain HS256 JWT (12h) (#2)",
-        "description": "Public endpoint with login rate-limiter (`429 TOO_MANY_REQUESTS` after repeated failed attempts). Returns 12-hour HS256 Bearer token and user profile.",
+        "description": "Public endpoint with rate-limiter (`429 TOO_MANY_REQUESTS`). Accepts `identifier` (NIP/NRP/email) and `password`, returning a 12-hour HS256 JWT.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -1584,7 +1652,7 @@
           "Autentikasi & Master Data"
         ],
         "summary": "List Capstone Groups",
-        "description": "**RBAC:** Authenticated users (`koordinator`, `dosen`, `mitra`). Returns registered capstone groups.",
+        "description": "**RBAC:** Authenticated `koordinator`, `dosen`, or `mitra`.",
         "responses": {
           "200": {
             "description": "List of capstone groups",
@@ -1601,6 +1669,16 @@
           },
           "401": {
             "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
