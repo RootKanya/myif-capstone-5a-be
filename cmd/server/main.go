@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"log"
 	"log/slog"
@@ -33,11 +34,12 @@ func main() {
 	(&handler.HealthHandler{DB: db}).Register(mux)
 	(&handler.DocsHandler{}).Register(mux)
 
-	handler.NewAuthHandler(db, func(userID int64, role, nama string, exp time.Time) (string, error) {
+	handler.NewAuthHandler(db, func(userID int64, role, nama, sessionID string, exp time.Time) (string, error) {
 		return middleware.SignHS256(middleware.JWTClaims{
 			Sub:  userID,
 			Role: role,
 			Name: nama,
+			Jti:  sessionID,
 			Exp:  exp.Unix(),
 			Iat:  time.Now().Unix(),
 		}, jwtSecret)
@@ -67,7 +69,19 @@ func main() {
 	assignmentRepo := repository.NewAssignmentRepository(db)
 	handler.NewAssignmentHandler(assignmentRepo).Register(mux)
 
-	wrapped := handler.CORS(cfg.AllowedOrigins)(middleware.Authenticate(jwtSecret)(mux))
+	checkRevokedToken := func(ctx context.Context, tokenHash string) (bool, error) {
+		var revoked bool
+		err := db.QueryRowContext(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM security_audit_logs
+				WHERE event_type = 'auth_logout'
+				  AND metadata->>'token_hash' = $1
+				  AND created_at > NOW() - INTERVAL '12 hours'
+			)`, tokenHash).Scan(&revoked)
+		return revoked, err
+	}
+
+	wrapped := handler.CORS(cfg.AllowedOrigins)(middleware.Authenticate(jwtSecret, checkRevokedToken)(mux))
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,

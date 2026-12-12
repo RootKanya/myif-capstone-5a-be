@@ -18,6 +18,9 @@
   "security": [
     {
       "BearerAuth": []
+    },
+    {
+      "CookieAuth": []
     }
   ],
   "tags": [
@@ -52,6 +55,12 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT"
+      },
+      "CookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "access_token",
+        "description": "HttpOnly access-token cookie set by POST /api/v1/auth/login."
       }
     },
     "schemas": {
@@ -480,18 +489,13 @@
       "LoginResponse": {
         "type": "object",
         "properties": {
-          "token": {
-            "type": "string",
-            "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-          },
-          "expires_in": {
-            "type": "integer",
-            "example": 43200
-          },
           "user": {
             "$ref": "#/components/schemas/UserSummary"
           }
-        }
+        },
+        "required": [
+          "user"
+        ]
       },
       "GroupSummary": {
         "type": "object",
@@ -676,6 +680,17 @@
           },
           "deskripsi_skala": {
             "type": "string"
+          }
+        }
+      },
+      "CurrentUserResponse": {
+        "type": "object",
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
           }
         }
       }
@@ -1539,8 +1554,8 @@
         "tags": [
           "Autentikasi & Master Data"
         ],
-        "summary": "Login & Obtain HS256 JWT (12h) (#2)",
-        "description": "Public endpoint with rate-limiter (`429 TOO_MANY_REQUESTS`). Accepts `identifier` (NIP/NRP/email) and `password`, returning a 12-hour HS256 JWT.",
+        "summary": "Login and set a 12-hour HttpOnly access cookie",
+        "description": "Public endpoint with rate-limiter (429). On success, sets the access_token HttpOnly cookie and returns only the user object.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -1554,11 +1569,19 @@
         },
         "responses": {
           "200": {
-            "description": "Authenticated",
+            "description": "Login berhasil; browser menyimpan cookie access_token.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LoginResponse"
+                  "$ref": "#/components/schemas/CurrentUserResponse"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "HttpOnly access token cookie (12 hours, SameSite=Lax).",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -1877,6 +1900,77 @@
           },
           "422": {
             "description": "Decimal or out-of-range score (VALIDASI_GAGAL)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "Autentikasi & Master Data"
+        ],
+        "summary": "Get current logged-in user",
+        "description": "Memeriksa cookie access_token atau Bearer token yang masih berlaku dan mengembalikan data pengguna.",
+        "security": [
+          {
+            "CookieAuth": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Token masih valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentUserResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token tidak ada, kedaluwarsa, atau sudah dicabut",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Autentikasi & Master Data"
+        ],
+        "summary": "Logout and revoke the current access token",
+        "description": "Menghapus cookie access_token dan mencabut token aktif agar tidak dapat digunakan kembali.",
+        "security": [
+          {
+            "CookieAuth": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Logout berhasil; cookie dihapus dan token dicabut."
+          },
+          "500": {
+            "description": "Sesi gagal dicabut di server",
             "content": {
               "application/json": {
                 "schema": {
