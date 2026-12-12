@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,7 +17,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-type TokenSigner func(userID int64, role, nama string, exp time.Time) (string, error)
+type TokenSigner func(userID int64, role, nama, sessionID string, exp time.Time) (string, error)
 
 type AuthHandler struct {
 	DB        *sql.DB
@@ -35,6 +37,8 @@ func NewAuthHandler(db *sql.DB, signer TokenSigner) *AuthHandler {
 
 func (h *AuthHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/login", h.HandleLogin)
+	mux.HandleFunc("GET /api/v1/auth/me", h.HandleMe)
+	mux.HandleFunc("POST /api/v1/auth/logout", h.HandleLogout)
 }
 
 type loginRequest struct {
@@ -52,9 +56,7 @@ type loginUserResponse struct {
 }
 
 type loginResponse struct {
-	Token     string            `json:"token"`
-	ExpiresIn int               `json:"expires_in"`
-	User      loginUserResponse `json:"user"`
+	User loginUserResponse `json:"user"`
 }
 
 func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
@@ -122,7 +124,15 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 
 	h.clearFailures(clientKey)
 	ttl := 12 * time.Hour
-	token, err := h.SignToken(u.ID, u.Role, u.Nama, time.Now().Add(ttl))
+	var sessionBytes [16]byte
+	if _, err := rand.Read(sessionBytes[:]); err != nil {
+		writeJSON(w, http.StatusInternalServerError, domain.AppError{
+			Code:    "KESALAHAN_INTERNAL",
+			Message: "Gagal membuat sesi login",
+		})
+		return
+	}
+	token, err := h.SignToken(u.ID, u.Role, u.Nama, hex.EncodeToString(sessionBytes[:]), time.Now().Add(ttl))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, domain.AppError{
 			Code:    "KESALAHAN_INTERNAL",
@@ -130,11 +140,87 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     "access_token",
+		Value:    token,
+		Path:     "/",
+		Expires:  time.Now().Add(ttl),
+		MaxAge:   int(ttl.Seconds()),
+		HttpOnly: true,
+		Secure:   r.TLS != nil,
+		SameSite: http.SameSiteLaxMode,
+	})
 
 	writeJSON(w, http.StatusOK, loginResponse{
-		Token:     token,
-		ExpiresIn: int(ttl.Seconds()),
-		User:      u,
+		User: u,
+	})
+}
+
+func (h *AuthHandler) HandleMe(w http.ResponseWriter, r *http.Request) {
+	userID, ok := r.Context().Value(CtxUserIDKey).(int64)
+	if !ok || userID < 1 {
+		writeJSON(w, http.StatusUnauthorized, domain.AppError{
+			Code:    "TIDAK_TERAUTENTIKASI",
+			Message: "Token autentikasi tidak valid atau tidak ditemukan",
+		})
+		return
+	}
+
+	var user loginUserResponse
+	err := h.DB.QueryRowContext(r.Context(), `
+		SELECT id, identifier, nama, email, role
+		FROM users WHERE id = $1`, userID,
+	).Scan(&user.ID, &user.Identifier, &user.Nama, &user.Email, &user.Role)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeJSON(w, http.StatusUnauthorized, domain.AppError{
+			Code:    "TIDAK_TERAUTENTIKASI",
+			Message: "Akun untuk token ini tidak ditemukan",
+		})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, domain.AppError{
+			Code:    "KESALAHAN_INTERNAL",
+			Message: "Gagal mengambil data pengguna",
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, loginResponse{User: user})
+}
+
+func (h *AuthHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
+	clearAccessCookie(w, r)
+
+	userID, _ := r.Context().Value(CtxUserIDKey).(int64)
+	role, _ := r.Context().Value(CtxUserRoleKey).(string)
+	tokenHash, _ := r.Context().Value(CtxTokenHashKey).(string)
+	if tokenHash != "" {
+		_, err := h.DB.ExecContext(r.Context(), `
+			INSERT INTO security_audit_logs (actor_id, role, event_type, resource, reason, metadata, created_at)
+			VALUES (NULLIF($1, 0), NULLIF($2, ''), 'auth_logout', '/api/v1/auth/logout', 'user_logout', jsonb_build_object('token_hash', $3), NOW())`,
+			userID, role, tokenHash,
+		)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, domain.AppError{
+				Code:    "KESALAHAN_INTERNAL",
+				Message: "Gagal mengakhiri sesi",
+			})
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func clearAccessCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "access_token",
+		Value:    "",
+		Path:     "/",
+		Expires:  time.Unix(1, 0),
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   r.TLS != nil,
+		SameSite: http.SameSiteLaxMode,
 	})
 }
 

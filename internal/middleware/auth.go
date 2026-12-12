@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -20,9 +21,12 @@ type JWTClaims struct {
 	Sub  int64  `json:"sub"`
 	Role string `json:"role"`
 	Name string `json:"name"`
+	Jti  string `json:"jti,omitempty"`
 	Exp  int64  `json:"exp"`
 	Iat  int64  `json:"iat"`
 }
+
+type TokenRevocationChecker func(context.Context, string) (bool, error)
 
 func JWTSecret() []byte {
 	sec := strings.TrimSpace(os.Getenv("JWT_SECRET"))
@@ -76,9 +80,8 @@ func VerifyHS256(tokenStr string, secret []byte) (*JWTClaims, error) {
 	return &claims, nil
 }
 
-// Authenticate populates CtxUserIDKey and CtxUserRoleKey from Authorization: Bearer <token>.
-// Public paths bypass header checks; invalid Bearer tokens immediately return 401.
-func Authenticate(secret []byte) func(http.Handler) http.Handler {
+// Authenticate reads an access token from a Bearer header or the access_token cookie.
+func Authenticate(secret []byte, checkRevoked TokenRevocationChecker) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodOptions ||
@@ -90,33 +93,80 @@ func Authenticate(secret []byte) func(http.Handler) http.Handler {
 				return
 			}
 
-			authHeader := strings.TrimSpace(r.Header.Get("Authorization"))
-			if authHeader == "" {
-				next.ServeHTTP(w, r)
-				return
-			}
-
-			parts := strings.SplitN(authHeader, " ", 2)
-			if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || strings.TrimSpace(parts[1]) == "" {
+			token, err := requestToken(r)
+			if err != nil {
 				writeJSONError(w, http.StatusUnauthorized, &domain.AppError{
 					Code:    "TIDAK_TERAUTENTIKASI",
 					Message: "Format header Authorization harus Bearer <token>",
 				})
 				return
 			}
-
-			claims, err := VerifyHS256(strings.TrimSpace(parts[1]), secret)
+			if token == "" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			claims, err := VerifyHS256(token, secret)
 			if err != nil {
+				if r.URL.Path == "/api/v1/auth/logout" {
+					next.ServeHTTP(w, r)
+					return
+				}
 				writeJSONError(w, http.StatusUnauthorized, &domain.AppError{
 					Code:    "TIDAK_TERAUTENTIKASI",
 					Message: "Token autentikasi tidak valid atau sudah kedaluwarsa",
 				})
 				return
 			}
+			tokenHash := tokenFingerprint(token)
+			if checkRevoked != nil {
+				revoked, checkErr := checkRevoked(r.Context(), tokenHash)
+				if checkErr != nil {
+					writeJSONError(w, http.StatusInternalServerError, &domain.AppError{
+						Code:    "KESALAHAN_INTERNAL",
+						Message: "Gagal memeriksa sesi autentikasi",
+					})
+					return
+				}
+				if revoked {
+					if r.URL.Path == "/api/v1/auth/logout" {
+						next.ServeHTTP(w, r)
+						return
+					}
+					writeJSONError(w, http.StatusUnauthorized, &domain.AppError{
+						Code:    "TIDAK_TERAUTENTIKASI",
+						Message: "Sesi sudah diakhiri",
+					})
+					return
+				}
+			}
 
 			ctx := context.WithValue(r.Context(), handler.CtxUserIDKey, claims.Sub)
 			ctx = context.WithValue(ctx, handler.CtxUserRoleKey, strings.ToLower(strings.TrimSpace(claims.Role)))
+			ctx = context.WithValue(ctx, handler.CtxTokenHashKey, tokenHash)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+func requestToken(r *http.Request) (string, error) {
+	if header := strings.TrimSpace(r.Header.Get("Authorization")); header != "" {
+		parts := strings.SplitN(header, " ", 2)
+		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || strings.TrimSpace(parts[1]) == "" {
+			return "", errors.New("invalid authorization header")
+		}
+		return strings.TrimSpace(parts[1]), nil
+	}
+	cookie, err := r.Cookie("access_token")
+	if errors.Is(err, http.ErrNoCookie) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(cookie.Value), nil
+}
+
+func tokenFingerprint(token string) string {
+	hash := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(hash[:])
 }
