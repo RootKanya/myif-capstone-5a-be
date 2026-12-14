@@ -13,8 +13,9 @@ import (
 type ContextKey string
 
 const (
-	CtxUserIDKey   ContextKey = "user_id"
-	CtxUserRoleKey ContextKey = "role"
+	CtxUserIDKey    ContextKey = "user_id"
+	CtxUserRoleKey  ContextKey = "role"
+	CtxTokenHashKey ContextKey = "token_hash"
 )
 
 type ComponentHandler struct {
