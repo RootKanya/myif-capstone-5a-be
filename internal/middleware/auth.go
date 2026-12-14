@@ -149,13 +149,6 @@ func Authenticate(secret []byte, checkRevoked TokenRevocationChecker) func(http.
 }
 
 func requestToken(r *http.Request) (string, error) {
-	if header := strings.TrimSpace(r.Header.Get("Authorization")); header != "" {
-		parts := strings.SplitN(header, " ", 2)
-		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || strings.TrimSpace(parts[1]) == "" {
-			return "", errors.New("invalid authorization header")
-		}
-		return strings.TrimSpace(parts[1]), nil
-	}
 	cookie, err := r.Cookie("access_token")
 	if errors.Is(err, http.ErrNoCookie) {
 		return "", nil

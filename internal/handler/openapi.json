@@ -17,9 +17,6 @@
   ],
   "security": [
     {
-      "BearerAuth": []
-    },
-    {
       "CookieAuth": []
     }
   ],
@@ -51,11 +48,6 @@
   ],
   "components": {
     "securitySchemes": {
-      "BearerAuth": {
-        "type": "http",
-        "scheme": "bearer",
-        "bearerFormat": "JWT"
-      },
       "CookieAuth": {
         "type": "apiKey",
         "in": "cookie",
@@ -1917,13 +1909,10 @@
           "Autentikasi & Master Data"
         ],
         "summary": "Get current logged-in user",
-        "description": "Memeriksa cookie access_token atau Bearer token yang masih berlaku dan mengembalikan data pengguna.",
+        "description": "Memeriksa cookie access_token yang masih berlaku dan mengembalikan data pengguna.",
         "security": [
           {
             "CookieAuth": []
-          },
-          {
-            "BearerAuth": []
           }
         ],
         "responses": {
@@ -1960,9 +1949,6 @@
         "security": [
           {
             "CookieAuth": []
-          },
-          {
-            "BearerAuth": []
           }
         ],
         "responses": {
